@@ -1,0 +1,36 @@
+# Виртуальные окружения
+.venv/
+venv/
+env/
+
+# Собранные пакеты
+dist/
+build/
+*.egg-info/
+
+# Кэш Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Настройки IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Системные файлы
+.DS_Store
+Thumbs.db
+
+# Тестовые файлы
+test_*.py
+*.test.py
+
+# Файлы базы данных (можно не коммитить)
+*.json
+!db_meta.json.example
+
+# Временные файлы
+*.tmp
+*.log

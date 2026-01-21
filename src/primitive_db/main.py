@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-from primitive_db.engine import welcome
 
-def main():
-    print("DB project is running!")
-    
-    running = True
-    while running:
-        running = welcome()
+from .engine import run
+
+
+def main() -> None:
+"""Главная функция программы."""
+    try:
+        run()
+    except KeyboardInterrupt:
+        print("\nПрограмма завершена.")
+    except Exception as e:
+        print(f"Критическая ошибка: {e}")
+
 
 if __name__ == "__main__":
     main()
