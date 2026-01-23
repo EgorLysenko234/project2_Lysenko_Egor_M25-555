@@ -5,19 +5,41 @@ import shlex
 import sys
 from typing import List
 
-from .utils import load_metadata, save_metadata, load_table_data
-from .core import create_table, drop_table, list_tables, insert, select, update, delete, show_table_info, display_table
+from .core import (
+    create_table,
+    delete,
+    display_table,
+    drop_table,
+    insert,
+    list_tables,
+    select,
+    show_table_info,
+    update,
+)
+from .utils import load_metadata, save_metadata
 
 
 def print_help() -> None:
     """Выводит справочную информацию."""
     print("\n***Операции с данными***")
     print("Функции:")
-    print("<command> insert into <имя_таблицы> values (<значение1>, <значение2>, ...) - создать запись.")
-    print("<command> select from <имя_таблицы> where <столбец> = <значение> - прочитать записи по условию.")
+    print(
+        "<command> insert into <имя_таблицы> values "
+        "(<значение1>, <значение2>, ...) - создать запись."
+    )
+    print(
+        "<command> select from <имя_таблицы> where <столбец> = <значение> - "
+        "прочитать записи по условию."
+    )
     print("<command> select from <имя_таблицы> - прочитать все записи.")
-    print("<command> update <имя_таблицы> set <столбец1> = <новое_значение1> where <столбец_условия> = <значение_условия> - обновить запись.")
-    print("<command> delete from <имя_таблицы> where <столбец> = <значение> - удалить запись.")
+    print(
+        "<command> update <имя_таблицы> set <столбец1> = <новое_значение1> "
+        "where <столбец_условия> = <значение_условия> - обновить запись."
+    )
+    print(
+        "<command> delete from <имя_таблицы> where <столбец> = <значение> - "
+        "удалить запись."
+    )
     print("<command> info <имя_таблицы> - вывести информацию о таблице.")
     print("<command> list_tables - показать список всех таблиц.")
     print("<command> create_table <имя_таблицы> <столбец1:тип> ... - создать таблицу.")
@@ -41,7 +63,10 @@ def handle_insert(tokens: List[str], metadata: dict) -> dict:
     """Обрабатывает команду INSERT INTO."""
     if len(tokens) < 5 or tokens[0].lower() != "insert" or tokens[1].lower() != "into":
         print("Ошибка: Неверный формат команды INSERT.")
-        print("Использование: insert into <имя_таблицы> values (<значение1>, <значение2>, ...)")
+        print(
+            "Использование: insert into <имя_таблицы> values "
+            "(<значение1>, <значение2>, ...)"
+        )
         return metadata
 
     table_name = tokens[2]
@@ -60,7 +85,9 @@ def handle_select(tokens: List[str], metadata: dict) -> None:
     """Обрабатывает команду SELECT FROM."""
     if len(tokens) < 3 or tokens[0].lower() != "select" or tokens[1].lower() != "from":
         print("Ошибка: Неверный формат команды SELECT.")
-        print("Использование: select from <имя_таблицы> [where <условие>]")
+        print(
+            "Использование: select from <имя_таблицы> [where <условие>]"
+        )
         return
 
     table_name = tokens[2]
@@ -71,13 +98,13 @@ def handle_select(tokens: List[str], metadata: dict) -> None:
 
     if len(tokens) > 4 and tokens[3].lower() == "where":
         where_clause = " ".join(tokens[4:])
-        try:
-            data = select(table_name, where_clause)
-        except ValueError as e:
-            print(f"Ошибка: {e}")
-            return
+        data = select(table_name, where_clause)
     else:
         data = select(table_name)
+
+    if data is None:
+        print("Ошибка: Не удалось получить данные.")
+        return
 
     table_info = metadata[table_name]
     columns = table_info["columns"]
@@ -89,7 +116,10 @@ def handle_update(tokens: List[str], metadata: dict) -> dict:
     """Обрабатывает команду UPDATE."""
     if len(tokens) < 8:
         print("Ошибка: Неверный формат команды UPDATE.")
-        print("Использование: update <имя_таблицы> set <столбец>=<значение> where <условие>")
+        print(
+            "Использование: update <имя_таблицы> set <столбец>=<значение> "
+            "where <условие>"
+        )
         return metadata
 
     if tokens[0].lower() != "update":
@@ -161,11 +191,17 @@ def handle_command(tokens: List[str], metadata: dict) -> dict:
         table_name = tokens[1]
         columns = tokens[2:]
 
-        try:
-            metadata = create_table(metadata, table_name, columns)
+        if not isinstance(metadata, dict):
+            print("Внимание: Метаданные повреждены. Создаем новую базу.")
+            metadata = {}
+
+        result = create_table(metadata, table_name, columns)
+
+        if isinstance(result, dict):
+            metadata = result
             save_metadata(metadata)
-        except ValueError as e:
-            print(f"Ошибка: {e}")
+        else:
+            print("Предупреждение: create_table вернул неожиданный тип данных")
 
     elif command == "drop_table":
         if len(tokens) != 2:
@@ -174,13 +210,24 @@ def handle_command(tokens: List[str], metadata: dict) -> dict:
 
         table_name = tokens[1]
 
+        if not isinstance(metadata, dict):
+            print("Внимание: Метаданные повреждены.")
+            return metadata
+
         try:
-            metadata = drop_table(metadata, table_name)
-            save_metadata(metadata)
+            result = drop_table(metadata, table_name)
+            if isinstance(result, dict):
+                metadata = result
+                save_metadata(metadata)
         except ValueError as e:
             print(f"Ошибка: {e}")
 
     elif command == "list_tables":
+
+        if not isinstance(metadata, dict):
+            print("Внимание: Метаданные повреждены.")
+            metadata = {}
+
         list_tables(metadata)
 
     elif command == "insert":
@@ -207,7 +254,10 @@ def handle_command(tokens: List[str], metadata: dict) -> dict:
             print(f"Ошибка: {e}")
 
     else:
-        print(f"Функции '{command}' нет. Попробуйте снова. Используйте 'help' для справки.")
+        print(
+            f"Функции '{command}' нет. Попробуйте снова. "
+            f"Используйте 'help' для справки."
+        )
 
     return metadata
 
@@ -218,6 +268,10 @@ def run() -> None:
     print("Введите 'help' для справки, 'exit' для выхода")
 
     metadata = load_metadata()
+
+    if not isinstance(metadata, dict):
+        print("Внимание: Метаданные повреждены. Создаем новую базу.")
+        metadata = {}
 
     while True:
         try:

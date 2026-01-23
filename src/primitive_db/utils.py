@@ -3,7 +3,7 @@
 
 import json
 import os
-from typing import Dict, Any, List
+from typing import Any, Dict, List
 
 
 def get_table_data_path(table_name: str) -> str:
@@ -24,10 +24,7 @@ def save_table_data(table_name: str, data: List[Dict[str, Any]]) -> None:
 
 
 def load_table_data(table_name: str) -> List[Dict[str, Any]]:
-    """Загружает данные таблицы из JSON-файла.
-    Args: table_name: Имя таблицы
-    Returns: Список записей таблицы (каждая запись - словарь)
-    """
+    """Загружает данные таблицы из JSON-файла."""
     filepath = get_table_data_path(table_name)
 
     try:
@@ -46,14 +43,15 @@ def load_metadata(filepath: str = "db_meta.json") -> Dict[str, Any]:
     try:
         with open(filepath, 'r', encoding='utf-8') as f:
             return json.load(f)
-    except FileNotFoundError:
-        return {}
-    except json.JSONDecodeError:
+    except (FileNotFoundError, json.JSONDecodeError):
         print(f"Внимание: файл {filepath} поврежден. Создаем новую базу.")
         return {}
 
 
 def save_metadata(data: Dict[str, Any], filepath: str = "db_meta.json") -> None:
     """Сохраняет метаданные базы данных в JSON-файл."""
-    with open(filepath, 'w', encoding='utf-8') as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    try:
+        with open(filepath, 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        print(f"Ошибка при сохранении метаданных: {e}")
