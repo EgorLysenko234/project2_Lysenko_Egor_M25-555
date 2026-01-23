@@ -7,7 +7,7 @@ authors = [
 ]
 readme = "README.md"
 packages = [
-    { include = "src" },
+    { include = "src/primitive_db", from = "src" },
 ]
 
 [build-system]
@@ -17,9 +17,10 @@ build-backend = "poetry.core.masonry.api"
 [tool.poetry.dependencies]
 python = "^3.12"
 prompt = "^0.4.1"
+prettytable = "^3.17.0"
 
 [tool.poetry.scripts]
-project = "src.primitive_db.main:main"
+database = "primitive_db.main:main"
 
 [tool.ruff]
 line-length = 88

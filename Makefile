@@ -2,8 +2,8 @@
 install:
 	poetry install
 
-project:
-	poetry run project
+database:
+	poetry run database
 
 build:
 	poetry build
@@ -12,7 +12,7 @@ publish:
 	poetry publish --dry-run
 
 package-install:
-	poetry run pip install dist/*.whl
+	poetry run pip install --break-system-packages dist/*.whl
 
 lint:
 	poetry run ruff check .

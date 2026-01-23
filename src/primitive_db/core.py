@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Ядро базы данных - управление таблицами и их структурой."""
+"""Ядро базы данных."""
 
-import json
+from .utils import load_table_data, save_table_data, save_metadata, load_metadata
 from datetime import datetime
-from typing import Dict, List, Tuple, Any, Optional
-
+from typing import Dict, List, Tuple, Any
+from prettytable import PrettyTable
 
 SUPPORTED_TYPES = {"int", "str", "bool"}
 
@@ -18,12 +18,10 @@ def validate_column_definitions(columns: List[str]) -> List[Tuple[str, str]]:
     seen_names = set()
 
     for col_def in columns:
-
         col_def = col_def.strip()
 
         if ":" not in col_def:
-            raise ValueError(f"Некорректное определение столбца: {col_def}. "
-                           f"Используйте формат 'имя:тип'")
+            raise ValueError(f"Некорректное определение столбца: {col_def}. Используйте формат 'имя:тип'")
 
         name, col_type = col_def.split(":", 1)
         name = name.strip()
@@ -40,15 +38,14 @@ def validate_column_definitions(columns: List[str]) -> List[Tuple[str, str]]:
             raise ValueError("Имя 'ID' зарезервировано системой")
 
         if col_type not in SUPPORTED_TYPES:
-            raise ValueError(f"Неподдерживаемый тип данных: {col_type}. "
-                           f"Допустимые типы: {', '.join(sorted(SUPPORTED_TYPES))}")
+            raise ValueError(f"Неподдерживаемый тип данных: {col_type}. Допустимые типы: {', '.join(sorted(SUPPORTED_TYPES))}")
 
         parsed_columns.append((name, col_type))
 
     return parsed_columns
 
 
-def create_table(metadata: Dict[str, Any], table_name: str, 
+def create_table(metadata: Dict[str, Any], table_name: str,
                 columns: List[str]) -> Dict[str, Any]:
     """Создает новую таблицу в базе данных."""
     if not table_name.strip():
@@ -102,3 +99,302 @@ def list_tables(metadata: Dict[str, Any]) -> None:
         table_info = metadata[table_name]
         col_count = len(table_info["columns"]) - 1
         print(f"  {i}. {table_name} ({col_count} столбцов)")
+
+
+def validate_value_type(value: str, expected_type: str) -> Any:
+    """Преобразует строковое значение к нужному типу с проверкой."""
+    value = value.strip()
+
+    if expected_type == "int":
+        try:
+            return int(value)
+        except ValueError:
+            raise ValueError(f"Невозможно преобразовать '{value}' в int")
+
+    elif expected_type == "str":
+        if (value.startswith('"') and value.endswith('"')) or \
+           (value.startswith("'") and value.endswith("'")):
+            return value[1:-1]
+        return value
+
+    elif expected_type == "bool":
+        value_lower = value.lower()
+        if value_lower in ("true", "yes", "1"):
+            return True
+        elif value_lower in ("false", "no", "0"):
+            return False
+        else:
+            raise ValueError(f"Невозможно преобразовать '{value}' в bool")
+
+    else:
+        raise ValueError(f"Неподдерживаемый тип: {expected_type}")
+
+
+def parse_values(values_str: str, column_types: List[Tuple[str, str]]) -> Dict[str, Any]:
+    """Парсит строку значений и возвращает словарь с проверкой типов."""
+    values_str = values_str.strip()
+    if values_str.startswith("(") and values_str.endswith(")"):
+        values_str = values_str[1:-1]
+
+    values = []
+    current = ""
+    in_quotes = False
+    quote_char = None
+
+    for char in values_str:
+        if char in ('"', "'") and (not in_quotes or quote_char == char):
+            in_quotes = not in_quotes
+            quote_char = char if in_quotes else None
+            current += char
+        elif char == ',' and not in_quotes:
+            values.append(current.strip())
+            current = ""
+        else:
+            current += char
+
+    if current:
+        values.append(current.strip())
+
+    if len(values) != len(column_types) - 1:
+        raise ValueError(f"Ожидается {len(column_types)-1} значений, получено {len(values)}")
+
+    result = {"ID": None}
+
+    for i, (col_name, col_type) in enumerate(column_types[1:], 0):
+        try:
+            result[col_name] = validate_value_type(values[i], col_type)
+        except ValueError as e:
+            raise ValueError(f"Ошибка в значении для '{col_name}': {e}")
+
+    return result
+
+
+def parse_condition(condition_str: str) -> Tuple[str, Any]:
+    """Парсит условие WHERE в формате 'столбец = значение'."""
+    if "=" not in condition_str:
+        raise ValueError(f"Некорректное условие: {condition_str}. Используйте формат 'столбец = значение'")
+
+    parts = condition_str.split("=", 1)
+    column = parts[0].strip()
+    value = parts[1].strip()
+
+    return column, value
+
+
+def parse_set_clause(set_str: str) -> Dict[str, Any]:
+    """Парсит SET часть команды UPDATE."""
+    result = {}
+
+    parts = []
+    current = ""
+    in_quotes = False
+    quote_char = None
+
+    for char in set_str:
+        if char in ('"', "'") and (not in_quotes or quote_char == char):
+            in_quotes = not in_quotes
+            quote_char = char if in_quotes else None
+        elif char == ',' and not in_quotes:
+            parts.append(current.strip())
+            current = ""
+            continue
+
+        current += char
+
+    if current:
+        parts.append(current.strip())
+
+    for part in parts:
+        if "=" not in part:
+            raise ValueError(f"Некорректное выражение SET: {part}")
+
+        col_name, col_value = part.split("=", 1)
+        result[col_name.strip()] = col_value.strip()
+
+    return result
+
+
+def insert(metadata: Dict[str, Any], table_name: str, values_str: str) -> Dict[str, Any]:
+    """Добавляет новую запись в таблицу."""
+    if table_name not in metadata:
+        raise ValueError(f'Таблица "{table_name}" не существует.')
+
+    table_info = metadata[table_name]
+    columns = table_info["columns"]
+
+    try:
+        values_dict = parse_values(values_str, columns)
+
+        new_id = table_info.get("next_id", 1)
+        values_dict["ID"] = new_id
+
+        table_data = load_table_data(table_name)
+
+        table_data.append(values_dict)
+
+        table_info["next_id"] = new_id + 1
+        table_info["row_count"] = len(table_data)
+
+        save_table_data(table_name, table_data)
+        save_metadata(metadata)
+
+        print(f'Запись с ID={new_id} успешно добавлена в таблицу "{table_name}".')
+        return new_id
+
+    except ValueError as e:
+        raise ValueError(f"Ошибка при добавлении записи: {e}")
+
+
+def select(table_name: str, where_clause: str = None) -> List[Dict[str, Any]]:
+    """Выбирает записи из таблицы с возможным условием WHERE."""
+    table_data = load_table_data(table_name)
+
+    if not where_clause:
+        return table_data
+
+    try:
+        column, value = parse_condition(where_clause)
+
+        metadata = load_metadata()
+        if table_name not in metadata:
+            raise ValueError(f'Таблица "{table_name}" не существует.')
+
+        table_info = metadata[table_name]
+        columns_dict = {name: typ for name, typ in table_info["columns"]}
+
+        if column not in columns_dict:
+            raise ValueError(f'Столбец "{column}" не существует.')
+
+        value = validate_value_type(value, columns_dict[column])
+
+        filtered = [
+            record for record in table_data 
+            if column in record and record[column] == value
+        ]
+
+        return filtered
+
+    except ValueError as e:
+        raise ValueError(f"Ошибка в условии WHERE: {e}")
+
+
+def update(metadata: Dict[str, Any], table_name: str, 
+           set_clause: str, where_clause: str) -> int:
+    """Обновляет записи в таблице."""
+    if table_name not in metadata:
+        raise ValueError(f'Таблица "{table_name}" не существует.')
+
+    table_info = metadata[table_name]
+    columns_dict = {name: typ for name, typ in table_info["columns"]}
+
+    try:
+        set_dict = parse_set_clause(set_clause)
+        where_column, where_value = parse_condition(where_clause)
+
+        where_value = where_value.strip()
+        if (where_value.startswith('"') and where_value.endswith('"')) or \
+           (where_value.startswith("'") and where_value.endswith("'")):
+            where_value = where_value[1:-1]
+
+        table_data = load_table_data(table_name)
+
+        updated_count = 0
+        for record in table_data:
+            if where_column in record and str(record[where_column]) == where_value:
+                for col, new_value in set_dict.items():
+                    if col in columns_dict:
+                        try:
+                            converted_value = validate_value_type(new_value, columns_dict[col])
+                            record[col] = converted_value
+                        except ValueError as e:
+                            raise ValueError(f"Ошибка в значении для '{col}': {e}")
+                    else:
+                        raise ValueError(f"Столбец '{col}' не существует в таблице '{table_name}'")
+
+                updated_count += 1
+
+        if updated_count > 0:
+            save_table_data(table_name, table_data)
+            table_info["row_count"] = len(table_data)
+            save_metadata(metadata)
+            print(f'Запись(и) в таблице "{table_name}" успешно обновлена(ы). Обновлено записей: {updated_count}')
+
+        return updated_count
+
+    except ValueError as e:
+        raise ValueError(f"Ошибка при обновлении: {e}")
+
+
+def delete(metadata: Dict[str, Any], table_name: str, where_clause: str) -> int:
+    """Удаляет записи из таблицы по условию WHERE."""
+    try:
+        column, value = parse_condition(where_clause)
+
+        if table_name not in metadata:
+            raise ValueError(f'Таблица "{table_name}" не существует.')
+
+        table_info = metadata[table_name]
+        columns_dict = {name: typ for name, typ in table_info["columns"]}
+
+        if column not in columns_dict:
+            raise ValueError(f'Столбец "{column}" не существует.')
+
+        value = validate_value_type(value, columns_dict[column])
+
+        table_data = load_table_data(table_name)
+
+        filtered_data = [
+            record for record in table_data
+            if not (column in record and record[column] == value)
+        ]
+
+        deleted_count = len(table_data) - len(filtered_data)
+
+        if deleted_count > 0:
+            save_table_data(table_name, filtered_data)
+            metadata[table_name]["row_count"] = len(filtered_data)
+            save_metadata(metadata)
+            print(f'Запись(и) успешно удалена(ы) из таблицы "{table_name}". Удалено записей: {deleted_count}')
+
+        return deleted_count
+
+    except ValueError as e:
+        raise ValueError(f"Ошибка при удалении: {e}")
+
+
+def show_table_info(metadata: Dict[str, Any], table_name: str) -> None:
+    """Выводит информацию о таблице."""
+    if table_name not in metadata:
+        raise ValueError(f'Таблица "{table_name}" не существует.')
+
+    table_info = metadata[table_name]
+    columns = table_info["columns"]
+
+    print(f"Таблица: {table_name}")
+    print("Столбцы:", ", ".join([f"{name}:{typ}" for name, typ in columns]))
+    print(f"Количество записей: {table_info.get('row_count', 0)}")
+
+
+def display_table(data: List[Dict[str, Any]], columns: List[Tuple[str, str]]) -> None:
+    """Выводит данные в виде красивой таблицы."""
+    if not data:
+        print("Нет данных для отображения.")
+        return
+
+    table = PrettyTable()
+
+    headers = [name for name, _ in columns]
+    table.field_names = headers
+
+    for record in data:
+        row = []
+        for col_name, _ in columns:
+            value = record.get(col_name, "")
+            if isinstance(value, bool):
+                row.append("True" if value else "False")
+            else:
+                row.append(value)
+        table.add_row(row)
+
+    table.align = "l"
+    print(table)

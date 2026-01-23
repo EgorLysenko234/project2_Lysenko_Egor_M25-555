@@ -4,7 +4,7 @@ from .engine import run
 
 
 def main() -> None:
-"""Главная функция программы."""
+    """Главная функция программы."""
     try:
         run()
     except KeyboardInterrupt:
