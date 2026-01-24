@@ -22,6 +22,9 @@ prettytable = "^3.17.0"
 [tool.poetry.scripts]
 database = "primitive_db.main:main"
 
+[tool.poetry.group.dev.dependencies]
+ruff = "^0.14.13"
+
 [tool.ruff]
 line-length = 88
 target-version = "py312"

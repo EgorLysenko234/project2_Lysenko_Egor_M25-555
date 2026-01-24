@@ -23,6 +23,12 @@ make install
 # Сборка пакета
 make build
 
+# Тестовая публикация
+make publish
+
+# Установка собранного пакета
+make package-install
+
 # Запуск
 database или make database
 
@@ -79,6 +85,13 @@ delete from <имя_таблицы> where <условие>
 # Кэширование запросов
 Показывает статусы: `Новое значение...` / `Кэшированный результат...`
 
+### Тестирование
+
+# Запуск линтера (проверка стиля кода)
+make lint
+
+# Запуск всех тестов
+make test
 
 ### Запись на asciinema
 
@@ -88,5 +101,8 @@ https://asciinema.org/a/5BsvaMUyaxEWq0Kv
 # Запись №2: CRUD операции
 https://asciinema.org/a/6OaEFDPAhZk1EUNN 
 
-# Запись №3: Финальная запись (работа декораторов)
+# Запись №3: Работа декораторов
 https://asciinema.org/a/nbd9RKFhuxbRyjYP 
+
+# Запись №4: Финальная запись
+https://asciinema.org/a/HcGPIQ29hszUfyDB
